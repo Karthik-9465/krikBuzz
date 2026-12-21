@@ -25,7 +25,20 @@ Plain SQL migrations live in `db/migrations/` and are tracked in `schema_migrati
   - `users(id, email, name, password_hash, role, created_at)` — `role CHECK (role IN ('fan', 'admin'))`
   - `matches(id, team_a, team_b, overs_per_innings, status, last_seq, cycle, created_at)`
 
-Subsequent phases will add `balls`, `commentary`, `predictions`, `chat_messages`, `innings_summaries`, and `event_outbox`.
+- `002_balls_and_outbox.sql`:
+  - `balls(match_id, seq, cycle, innings, over, ball_in_over, is_legal, batter, bowler, runs_bat, extras, extra_type, wicket, wicket_type, dismissed, created_at)` — `PRIMARY KEY (match_id, seq)`
+  - `commentary(match_id, seq, text, source, created_at)` — `PRIMARY KEY (match_id, seq)`, `source IN ('ai', 'template')`
+  - `event_outbox(id, match_id, seq, event_type, payload, created_at, published_at, attempts)` — `UNIQUE (match_id, event_type, seq)`
+  - Indexes on `balls(match_id, seq)`, `balls(match_id, cycle, innings, seq)`, and `event_outbox(published_at, created_at)`
+
+## 2.1 Core Cricket Engine & Ball Simulator (Phase 2)
+
+- **Pure scoring engine** (`backend/src/modules/cricket/scoreboard.ts`): `computeScoreboard(balls, scope?)` computes runs, wickets, legal balls, formatted overs (`O.B`), run rate, extras breakdown, batter stats, and bowler stats strictly scoped to `(cycle, innings)`.
+- **Single-writer simulator** (`backend/src/modules/simulator/ballSimulator.ts`):
+  - Acquires a PostgreSQL advisory lock (`pg_try_advisory_lock`) on a dedicated connection so multiple server instances never double-simulate the same match.
+  - Inside a single `BEGIN ... COMMIT` transaction: locks the match row (`FOR UPDATE`), derives next delivery state, atomically allocates `seq` via `UPDATE matches SET last_seq = last_seq + 1 ... RETURNING last_seq`, inserts the `balls` row, and inserts the `event_outbox` row.
+  - Non-destructive `reset` advances `cycle = cycle + 1` without deleting history or resetting `last_seq`.
+  - Runs 10 overs/innings, 2 innings/cycle, pauses ~10s after each cycle ends, and resumes automatically from persisted DB state after restarts.
 
 ## 3. Authentication & Security Model
 

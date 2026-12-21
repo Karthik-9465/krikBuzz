@@ -40,3 +40,29 @@ Plain-English explanations appended after every phase to prepare for the 20-minu
 - *How do you guarantee a user cannot sign up as an admin?* — `signupSchema` does not accept `role`, and `createFan()` hardcodes `'fan'` in the SQL `INSERT`.
 - *How do you handle concurrent signups with the same email?* — Even if two requests pass the initial `SELECT`, the database `UNIQUE` constraint on `users.email` throws error `23505`, which we catch and return as HTTP `409`.
 - *Why send `lastSeq` in WebSocket `hello`?* — It tells clients where the server stream currently stands so Phase 3 reconnects can track gaps and replay missed deliveries deterministically.
+
+---
+
+## Phase 2 — Database and Cricket Engine
+
+### 1. What was built?
+- SQL migration [`002_balls_and_outbox.sql`](../db/migrations/002_balls_and_outbox.sql) adding `balls`, `commentary`, `event_outbox`, and required indexes.
+- Pure cricket scoring engine [`scoreboard.ts`](../backend/src/modules/cricket/scoreboard.ts) (`computeScoreboard`, `formatOvers`, `calculateRunRate`, `formatBallBadge`) with explicit types in [`types.ts`](../backend/src/modules/cricket/types.ts).
+- Seedable delivery generator [`deliveryGenerator.ts`](../backend/src/modules/simulator/deliveryGenerator.ts) matching the required outcome distribution.
+- Single-writer [`ballSimulator.ts`](../backend/src/modules/simulator/ballSimulator.ts) using PostgreSQL advisory locks, atomic sequence allocation, and transactional outbox writes.
+- REST endpoints in [`matches.routes.ts`](../backend/src/modules/matches/matches.routes.ts):
+  - `GET /api/matches`
+  - `GET /api/matches/:id/balls?since=<seq>`
+  - `POST /api/matches/:id/simulate` (admin-only: `start`, `stop`, `reset`)
+
+### 2. Why was it built this way?
+- **Pure `computeScoreboard(balls)`**: Zero I/O dependencies means exact cricket rules (wides, no-balls, byes, leg-byes, run-outs, cycle/innings isolation) can be exhaustively unit tested in milliseconds and reused identically by the REST API, simulator, WebSocket snapshots, and AI grounding.
+- **Overs as `O.B` formatted only at the edge**: Arithmetic always uses integer `legalBalls` (`floor(legalBalls / 6)` and `legalBalls % 6`), preventing classic base-10 floating-point bugs like treating `0.6` as `0.6` instead of `1.0`.
+- **Advisory lock + `FOR UPDATE` + outbox in one transaction**: Prevents two backend instances from simulating the same match simultaneously, guarantees strictly increasing `seq` values across cycles and restarts, and ensures a committed ball is never lost before WebSocket delivery (Phase 3 reads `event_outbox`).
+- **Non-destructive `reset`**: Increments `cycle = cycle + 1` instead of truncating `balls` or resetting `last_seq`, preserving audit history and monotonic sequences required by the competition contract.
+
+### 3. Likely evaluator questions
+- *How are run-outs scored differently from bowled/caught wickets?* — Run-outs increment team `wickets` and mark the dismissed batter `out`, but are NOT credited to the bowler's wickets.
+- *Do wides or no-balls advance the over?* — No. Both set `is_legal = false`, so `legalBalls` and `overs` do not increment. Wides also do not count as a ball faced by the batter; no-balls do.
+- *Do byes and leg-byes count against the bowler?* — No. They add to team `runs` and `extras`, not to `bowler.runsConceded`.
+- *Why do you have a `cycle` column?* — Because the demo match loops forever; scoping scoreboards and predictions (Phase 4) by `(match_id, cycle, innings)` prevents cycles from colliding.

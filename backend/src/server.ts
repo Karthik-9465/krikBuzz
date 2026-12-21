@@ -5,6 +5,7 @@ import { runMigrations } from "./db/migrate.js";
 import { runSeed } from "./db/seed.js";
 import { closePool } from "./db/pool.js";
 import { attachWebSocketServer } from "./ws/wsServer.js";
+import { BallSimulator } from "./modules/simulator/ballSimulator.js";
 
 async function start(): Promise<void> {
   const env = getEnv();
@@ -16,18 +17,36 @@ async function start(): Promise<void> {
   }
   await runSeed();
 
-  const app = createApp({ corsOrigin: env.CORS_ORIGIN });
+  const demoSimulator = new BallSimulator({
+    matchId: "demo",
+    intervalMs: env.SIM_INTERVAL_MS,
+  });
+
+  const app = createApp({
+    corsOrigin: env.CORS_ORIGIN,
+    getSimulator: (matchId) => (matchId === "demo" ? demoSimulator : null),
+  });
   const server = http.createServer(app);
   const ws = attachWebSocketServer(server);
 
-  server.listen(env.PORT, "0.0.0.0", () => {
+  server.listen(env.PORT, "0.0.0.0", async () => {
     console.log(`Krikbuzz Live server listening on port ${env.PORT} (${env.NODE_ENV})`);
+    // Start always-live demo simulator (protected by PostgreSQL advisory lock).
+    try {
+      const simStatus = await demoSimulator.start();
+      console.log(
+        `Demo simulator status: running=${simStatus.running}, hasLock=${simStatus.hasLock}, cycle=${simStatus.cycle}, lastSeq=${simStatus.lastSeq}`
+      );
+    } catch (err) {
+      console.error("Failed to start demo simulator:", err);
+    }
   });
 
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}, shutting down gracefully...`);
     ws.close();
     server.close(async () => {
+      await demoSimulator.stop();
       await closePool();
       process.exit(0);
     });

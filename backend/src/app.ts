@@ -7,6 +7,11 @@ import helmet from "helmet";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import type { AuthRepository } from "./modules/auth/auth.service.js";
+import {
+  createMatchesRouter,
+  type SimulatorController,
+} from "./modules/matches/matches.routes.js";
+import type { MatchesRepository } from "./modules/matches/matches.service.js";
 import { requireAuth, requireRole } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
@@ -14,6 +19,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export interface CreateAppOptions {
   authRepo?: AuthRepository;
+  matchesRepo?: MatchesRepository;
+  getSimulator?: (matchId: string) => SimulatorController | null;
   corsOrigin?: string;
 }
 
@@ -48,6 +55,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Public & authenticated API routes.
   app.use("/api/health", healthRouter);
   app.use("/api/auth", createAuthRouter(options.authRepo));
+  app.use(
+    "/api/matches",
+    createMatchesRouter({
+      matchesRepo: options.matchesRepo,
+      getSimulator: options.getSimulator,
+    })
+  );
 
   // Admin-only verification endpoint for Phase 1 RBAC checks.
   app.get("/api/admin/status", requireAuth, requireRole("admin"), (_req, res) => {

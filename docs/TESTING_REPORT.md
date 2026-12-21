@@ -22,3 +22,24 @@ npm test
 ### Not Yet Executed (Blocked by Environment)
 - Real PostgreSQL migration & seed smoke test (no local Docker or `psql` installed on this machine).
 - Public deployment verification (no `railway`/`flyctl`/`gh` CLI or live `DATABASE_URL` configured yet).
+
+## Phase 2 — Database & Cricket Engine (2026-12-21)
+
+### Commands Executed
+```bash
+npm run typecheck
+npm run build
+npm test
+```
+
+### Results
+- **Typecheck**: Passed (`backend` + `frontend`).
+- **Build**: Passed (`frontend` Vite bundle + `backend` `tsc`).
+- **Vitest**: **6 test files passed, 34/34 tests passed** (4.79s):
+  - `tests/scoreboard.test.ts` — 12/12 passed (all 12 required scenarios: wide, no-ball with bat runs, bye, leg-bye, wicket, run-out, 7-delivery over, last legal ball/overs formatting, zero-ball innings, multiple extras, multiple innings, separate cycles).
+  - `tests/simulator.test.ts` — 4/4 passed (seeded outcome distribution, initial state, 10-wicket innings transition, cycle-end pause).
+  - `tests/matches.test.ts` — 4/4 passed (`GET /api/matches`, `GET /api/matches/demo/balls?since=<seq>` with commentary, invalid `since`/404, admin-only `POST /api/matches/demo/simulate` start/stop/reset).
+  - Phase 1 regression suites (`env.test.ts`, `health-ws.test.ts`, `auth.test.ts`) — 14/14 passed.
+
+### Not Yet Executed (Blocked by Environment)
+- Real PostgreSQL migration `002_balls_and_outbox.sql` execution and live advisory-lock concurrency test (no local Docker or `psql` / hosted `DATABASE_URL` available yet).
