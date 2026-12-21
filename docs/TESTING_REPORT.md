@@ -95,3 +95,23 @@ npm test
 - **Vitest**: **10 test files passed, 50/50 tests passed** (5.46s):
   - `tests/chat.test.ts` — 6/6 passed (clean send+broadcast, `400`/`401` validation, local rule `422`, AI moderation `422`, 5-msg/10s sliding-window `429` + `Retry-After`, `local_degraded` mode when AI fails).
   - Phase 1–4 regression suites — 44/44 passed.
+
+## Phase 6 — Multi-Provider AI (2026-12-21)
+
+### Commands Executed
+```bash
+npm run typecheck
+npm run build
+npm test
+```
+
+### Results
+- **Typecheck**: Passed (`backend` + `frontend`).
+- **Build**: Passed (`frontend` Vite bundle + `backend` `tsc`).
+- **Vitest**: **12 test files passed, 71/71 tests passed** (5.66s):
+  - `tests/ai.test.ts` — 6/6 passed (Groq primary, OpenRouter fallback on retryable error, both-providers-down handling, numeric grounding check, hallucination fallback to template, grounded AI commentary broadcast).
+  - `tests/ask-match-eval.test.ts` — 15/15 passed (8 ground-truth SQL stat questions, empty DB case, future-prediction refusal, cricket trivia refusal, prompt-injection refusal, SQL-injection refusal, disallowed tool/hallucinated number defense, `POST /api/matches/demo/ask` contract).
+  - Phase 1–5 regression suites — 50/50 passed.
+
+### Bug Fixed During Verification
+- Fixed plural word-boundary regexes in `routeQuestionDeterministically` (`extras?`, `boundar(y|ies)`) caught by evaluation tests #4 and #5.

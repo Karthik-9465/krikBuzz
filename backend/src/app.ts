@@ -17,6 +17,8 @@ import type { PredictionsRepository } from "./modules/predictions/predictions.se
 import { createChatRouter } from "./modules/chat/chat.routes.js";
 import type { ChatRepository } from "./modules/chat/chat.service.js";
 import type { ModerationClassifier } from "./modules/chat/moderation.js";
+import { createAiRouter } from "./modules/ai/ai.routes.js";
+import type { AskMatchService } from "./modules/ai/services/AskMatchService.js";
 import type { Broadcaster } from "./ws/broadcaster.js";
 import { requireAuth, requireRole } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
@@ -29,6 +31,7 @@ export interface CreateAppOptions {
   predictionsRepo?: PredictionsRepository;
   chatRepo?: ChatRepository;
   moderationClassifier?: ModerationClassifier;
+  askMatchService?: AskMatchService;
   broadcaster?: Broadcaster;
   getSimulator?: (matchId: string) => SimulatorController | null;
   corsOrigin?: string;
@@ -87,6 +90,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       classifier: options.moderationClassifier,
     })
   );
+  app.use("/api/matches/:id", createAiRouter(options.askMatchService));
 
   // Admin-only verification endpoint for Phase 1 RBAC checks.
   app.get("/api/admin/status", requireAuth, requireRole("admin"), (_req, res) => {

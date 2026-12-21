@@ -20,6 +20,14 @@ const envSchema = z
     DEMO_FAN_PASSWORD: z.string().min(8).optional().or(z.literal("")),
     DEMO_FAN_NAME: z.string().min(1).default("Demo Fan"),
     SIM_INTERVAL_MS: z.coerce.number().int().min(250).max(60000).default(2000),
+    GROQ_API_KEY: z.string().optional().default(""),
+    GROQ_MODEL: z.string().optional().default(""),
+    OPENROUTER_API_KEY: z.string().optional().default(""),
+    OPENROUTER_MODEL: z.string().optional().default(""),
+    AI_PRIMARY_PROVIDER: z.enum(["groq", "openrouter"]).default("groq"),
+    AI_FALLBACK_PROVIDER: z.enum(["groq", "openrouter"]).default("openrouter"),
+    AI_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(5000),
+    AI_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
   })
   .superRefine((val, ctx) => {
     // Enforce stronger JWT secret in production.

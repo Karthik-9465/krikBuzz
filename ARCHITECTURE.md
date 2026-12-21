@@ -74,6 +74,14 @@ Plain SQL migrations live in `db/migrations/` and are tracked in `schema_migrati
   7. If AI is unavailable, log and enter `local_degraded` mode (obvious abuse still blocked; never falsely logged as an AI approval).
 - **XSS safety**: Rendered as plain React text nodes in `ChatPanel.tsx`; never `dangerouslySetInnerHTML`.
 
+## 2.5 Multi-Provider AI Architecture (Phase 6)
+
+- **Provider-independent interface** (`backend/src/modules/ai/providers/AIProvider.interface.ts`): `generate()`, `json()`, `toolCall()` with normalized error categories (`timeout`, `rate_limit`, `server_error`, `network`, `auth`, `invalid_response`, `not_configured`).
+- **Providers**: `GroqProvider` (primary) and `OpenRouterProvider` (fallback), configured purely through env vars (`GROQ_API_KEY`, `GROQ_MODEL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`). No Gemini. No hardcoded model IDs.
+- **AIOrchestrator**: Bounded timeout, configurable retries (`AI_MAX_RETRIES`), automatic fallback on retryable errors, and structured observability logs (provider, model, feature, latencyMs, success, fallbackUsed, tokens, errorCategory) without ever logging secrets.
+- **Per-ball commentary** (`CommentaryService`): Asynchronous bounded queue so live ball delivery NEVER waits for AI. Extracts every numeric claim and verifies it against the supplied ball/scoreboard facts; falls back to deterministic template commentary (`source: "template"`) on failure or hallucination.
+- **Ask the Match** (`AskMatchService` + `MatchTools`): 10 allowlisted, parameterized tools (`get_score`, `top_scorer`, `top_bowler`, `wickets_by_bowler`, `runs_by_batter`, `over_runs`, `boundary_count`, `extras_summary`, `last_n_balls`, `fall_of_wickets`). Zero arbitrary SQL. Prompt-injection & SQL-injection guards. Verifies every numeric claim in the final LLM answer against tool result JSON, falling back to the deterministic DB answer if ungrounded.
+
 ## 3. Authentication & Security Model
 
 - **Password hashing**: `bcrypt` with cost factor 12.

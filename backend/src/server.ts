@@ -11,6 +11,14 @@ import {
   createPredictionsService,
   pgPredictionsRepository,
 } from "./modules/predictions/predictions.service.js";
+import { computeScoreboard } from "./modules/cricket/scoreboard.js";
+import { GroqProvider } from "./modules/ai/providers/GroqProvider.js";
+import { OpenRouterProvider } from "./modules/ai/providers/OpenRouterProvider.js";
+import { AIOrchestrator } from "./modules/ai/services/AIOrchestrator.js";
+import { CommentaryService } from "./modules/ai/services/CommentaryService.js";
+import { AIModerationService } from "./modules/ai/services/ModerationService.js";
+import { AskMatchService } from "./modules/ai/services/AskMatchService.js";
+import { pgMatchToolsDataSource } from "./modules/ai/services/MatchTools.js";
 
 async function start(): Promise<void> {
   const env = getEnv();
@@ -22,12 +30,45 @@ async function start(): Promise<void> {
   }
   await runSeed();
 
+  const groq = new GroqProvider({
+    apiKey: env.GROQ_API_KEY,
+    model: env.GROQ_MODEL,
+    timeoutMs: env.AI_TIMEOUT_MS,
+  });
+  const openrouter = new OpenRouterProvider({
+    apiKey: env.OPENROUTER_API_KEY,
+    model: env.OPENROUTER_MODEL,
+    timeoutMs: env.AI_TIMEOUT_MS,
+  });
+  const primary = env.AI_PRIMARY_PROVIDER === "openrouter" ? openrouter : groq;
+  const fallback = env.AI_FALLBACK_PROVIDER === "groq" ? groq : openrouter;
+
+  const aiOrchestrator = new AIOrchestrator({
+    primary,
+    fallback,
+    maxRetries: env.AI_MAX_RETRIES,
+    timeoutMs: env.AI_TIMEOUT_MS,
+  });
+  const moderationClassifier = new AIModerationService(aiOrchestrator);
+  const askMatchService = new AskMatchService({
+    dataSource: pgMatchToolsDataSource,
+    orchestrator: aiOrchestrator,
+  });
+
+  let commentaryService: CommentaryService | null = null;
+
   const app = createApp({
     corsOrigin: env.CORS_ORIGIN,
+    moderationClassifier,
+    askMatchService,
     getSimulator: (matchId) => (matchId === "demo" ? demoSimulator : null),
   });
   const server = http.createServer(app);
   const ws = attachWebSocketServer(server);
+  commentaryService = new CommentaryService({
+    orchestrator: aiOrchestrator,
+    broadcaster: ws.hub,
+  });
   const outboxDispatcher = new OutboxDispatcher({
     broadcaster: ws.hub,
     pollIntervalMs: 250,
@@ -43,6 +84,20 @@ async function start(): Promise<void> {
       void predictionsService.settleAfterBall(ball).catch((err) => {
         console.error("Prediction settlement failed:", err);
       });
+      // Enqueue commentary asynchronously so live ball delivery NEVER waits for AI.
+      void pgMatchToolsDataSource
+        .getMatchCycleBalls(ball.matchId)
+        .then((data) => {
+          if (!data || !commentaryService) return;
+          const sb = computeScoreboard(data.balls, {
+            cycle: ball.cycle,
+            innings: ball.innings,
+          });
+          commentaryService.enqueue(ball, sb);
+        })
+        .catch(() => {
+          // Live feed remains unaffected if commentary context read fails.
+        });
     },
   });
 
