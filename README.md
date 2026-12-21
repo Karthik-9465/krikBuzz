@@ -10,7 +10,7 @@ A real-time cricket match centre with AI commentary, ball-by-ball updates, over 
 |---|---|---|
 | Phase 1 | Foundation, Auth, DB Migration, WS Hello, Docker, Early Deployment Prep | Complete (awaiting live Postgres + public deployment verification) |
 | Phase 2 | Cricket Engine, Simulator, Advisory Lock, Ball History API | Complete (34/34 tests passing; awaiting live Postgres verification) |
-| Phase 3 | Realtime WebSocket Rooms, Outbox Dispatcher, Replay Algorithm, Load Test | Pending |
+| Phase 3 | Realtime WebSocket Rooms, Outbox Dispatcher, Replay Algorithm, Load Test | Complete (40/40 tests passing; live 50-client load test pending deployment URL) |
 | Phase 4 | Predictions & Leaderboard | Pending |
 | Phase 5 | Fan Chat & AI Moderation | Pending |
 | Phase 6 | Multi-Provider AI (Groq + OpenRouter), Commentary & Ask the Match | Pending |

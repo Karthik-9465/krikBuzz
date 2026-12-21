@@ -40,6 +40,20 @@ Plain SQL migrations live in `db/migrations/` and are tracked in `schema_migrati
   - Non-destructive `reset` advances `cycle = cycle + 1` without deleting history or resetting `last_seq`.
   - Runs 10 overs/innings, 2 innings/cycle, pauses ~10s after each cycle ends, and resumes automatically from persisted DB state after restarts.
 
+## 2.2 Realtime WebSocket Engine & Outbox (Phase 3)
+
+- **Broadcaster interface** (`backend/src/ws/broadcaster.ts`): Abstracts event publishing so Phase 8 Redis Pub/Sub can plug in without modifying callers.
+- **MatchRoomHub** (`backend/src/ws/wsServer.ts`): Maintains per-match socket rooms, 15s ping/pong heartbeat, and 1 MiB slow-client backpressure protection (`bufferedAmount`).
+- **Race-free reconnect/replay algorithm**:
+  1. Validate `matchId` and optional `since`.
+  2. Register socket in `BUFFERING` mode BEFORE any async DB query.
+  3. Send `{ type: "hello", matchId, lastSeq }`. If `since` is omitted, transition directly to `LIVE`.
+  4. If `since` is provided (including `since=0`), query PostgreSQL for `seq > since` ascending and send each ball while tracking `lastSentSeq`.
+  5. Flush buffered live ball events, ignoring any event with `seq <= lastSentSeq`.
+  6. Transition socket to `LIVE` mode.
+- **OutboxDispatcher** (`backend/src/ws/outboxDispatcher.ts`): Polls unpublished rows from `event_outbox` (`ORDER BY match_id, seq`), publishes to the `Broadcaster`, marks `published_at`, and preserves per-match ordering on transient errors by pausing only the failing match until retry.
+- **Client resilience** (`frontend/src/lib/liveSocket.ts`): Exponential backoff with jitter, `lastSeq` persistence across reconnects, deduplication, and REST gap recovery.
+
 ## 3. Authentication & Security Model
 
 - **Password hashing**: `bcrypt` with cost factor 12.

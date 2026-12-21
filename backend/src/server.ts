@@ -5,6 +5,7 @@ import { runMigrations } from "./db/migrate.js";
 import { runSeed } from "./db/seed.js";
 import { closePool } from "./db/pool.js";
 import { attachWebSocketServer } from "./ws/wsServer.js";
+import { OutboxDispatcher } from "./ws/outboxDispatcher.js";
 import { BallSimulator } from "./modules/simulator/ballSimulator.js";
 
 async function start(): Promise<void> {
@@ -17,20 +18,29 @@ async function start(): Promise<void> {
   }
   await runSeed();
 
-  const demoSimulator = new BallSimulator({
-    matchId: "demo",
-    intervalMs: env.SIM_INTERVAL_MS,
-  });
-
   const app = createApp({
     corsOrigin: env.CORS_ORIGIN,
     getSimulator: (matchId) => (matchId === "demo" ? demoSimulator : null),
   });
   const server = http.createServer(app);
   const ws = attachWebSocketServer(server);
+  const outboxDispatcher = new OutboxDispatcher({
+    broadcaster: ws.hub,
+    pollIntervalMs: 250,
+  });
+
+  const demoSimulator = new BallSimulator({
+    matchId: "demo",
+    intervalMs: env.SIM_INTERVAL_MS,
+    onBallCommitted: () => {
+      // Trigger low-latency drain right after commit; interval poll acts as safety net.
+      void outboxDispatcher.drainOnce();
+    },
+  });
 
   server.listen(env.PORT, "0.0.0.0", async () => {
     console.log(`Krikbuzz Live server listening on port ${env.PORT} (${env.NODE_ENV})`);
+    outboxDispatcher.start();
     // Start always-live demo simulator (protected by PostgreSQL advisory lock).
     try {
       const simStatus = await demoSimulator.start();
@@ -44,6 +54,7 @@ async function start(): Promise<void> {
 
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}, shutting down gracefully...`);
+    outboxDispatcher.stop();
     ws.close();
     server.close(async () => {
       await demoSimulator.stop();

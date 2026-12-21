@@ -66,3 +66,23 @@ Plain-English explanations appended after every phase to prepare for the 20-minu
 - *Do wides or no-balls advance the over?* — No. Both set `is_legal = false`, so `legalBalls` and `overs` do not increment. Wides also do not count as a ball faced by the batter; no-balls do.
 - *Do byes and leg-byes count against the bowler?* — No. They add to team `runs` and `extras`, not to `bowler.runsConceded`.
 - *Why do you have a `cycle` column?* — Because the demo match loops forever; scoping scoreboards and predictions (Phase 4) by `(match_id, cycle, innings)` prevents cycles from colliding.
+
+---
+
+## Phase 3 — Realtime WebSocket Engine
+
+### 1. What was built?
+- Provider-agnostic [`broadcaster.ts`](../backend/src/ws/broadcaster.ts) interface.
+- Upgraded [`wsServer.ts`](../backend/src/ws/wsServer.ts) with `MatchRoomHub`, `BUFFERING -> REPLAY -> FLUSH -> LIVE` reconnect algorithm, 15s ping/pong heartbeat, and 1 MiB per-client backpressure termination.
+- [`outboxDispatcher.ts`](../backend/src/ws/outboxDispatcher.ts) draining committed events in sequence order with per-match retry safety.
+- Resilient browser client [`liveSocket.ts`](../frontend/src/lib/liveSocket.ts) with exponential backoff + jitter, sequence deduplication, and REST gap recovery (`GET /api/matches/:id/balls?since=...`).
+- Reconnecting banner groundwork in [`App.tsx`](../frontend/src/App.tsx).
+- Standalone 50-client load test script [`scripts/loadtest.ts`](../scripts/loadtest.ts).
+
+### 2. Why is the BUFFERING -> LIVE algorithm critical?
+If a client simply queried PostgreSQL for `seq > since` *first* and joined the live room *after*, any ball committed between the query and the room join would be permanently lost (a race-condition gap). Conversely, joining the room in `LIVE` mode *before* querying could deliver ball 4 before historical ball 3 (out-of-order). Registering in `BUFFERING` mode first, replaying DB rows, and then flushing buffered events with `seq > lastSentSeq` guarantees **zero gaps, zero duplicates, and strict ascending order**.
+
+### 3. Likely evaluator questions
+- *What happens if the server crashes right after committing a ball to PostgreSQL?* — Because `balls` and `event_outbox` are written in the same transaction, the unpublished row remains in `event_outbox`. On restart, `OutboxDispatcher` drains it and broadcasts it.
+- *What prevents one slow mobile client on 2G from blocking all other fans?* — `safeSend()` checks `socket.bufferedAmount` against a 1 MiB ceiling and terminates slow consumers immediately. They reconnect cleanly using `?since=<lastSeq>` when their network recovers.
+- *Why separate `Broadcaster` into an interface?* — So horizontal scaling with Redis Pub/Sub in Phase 8 is a drop-in adapter rather than a rewrite of the simulator or outbox dispatcher.

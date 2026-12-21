@@ -43,3 +43,23 @@ npm test
 
 ### Not Yet Executed (Blocked by Environment)
 - Real PostgreSQL migration `002_balls_and_outbox.sql` execution and live advisory-lock concurrency test (no local Docker or `psql` / hosted `DATABASE_URL` available yet).
+
+## Phase 3 — Realtime WebSocket Engine (2026-12-21)
+
+### Commands Executed
+```bash
+npm run typecheck
+npm run build
+npm test
+```
+
+### Results
+- **Typecheck**: Passed (`backend` + `frontend`).
+- **Build**: Passed (`frontend` Vite bundle + `backend` `tsc`).
+- **Vitest**: **8 test files passed, 40/40 tests passed** (6.86s):
+  - `tests/ws-replay.test.ts` — 4/4 passed (`since=0` replay, no-replay when `since` omitted, **ball committed during replay race test -> `[1,2,3,4]` with zero duplicates/gaps**, invalid `since` rejected).
+  - `tests/outbox.test.ts` — 2/2 passed (ascending publish & mark-published, retry with per-match ordering preserved on transient failure).
+  - Phase 1 & Phase 2 regression suites — 34/34 passed.
+
+### Not Yet Executed (Blocked by Environment)
+- Live 50-client `scripts/loadtest.ts` run against the deployed public URL (awaiting hosted PostgreSQL & public deployment URL).
