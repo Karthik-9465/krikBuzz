@@ -14,6 +14,9 @@ import {
 import type { MatchesRepository } from "./modules/matches/matches.service.js";
 import { createPredictionsRouter } from "./modules/predictions/predictions.routes.js";
 import type { PredictionsRepository } from "./modules/predictions/predictions.service.js";
+import { createChatRouter } from "./modules/chat/chat.routes.js";
+import type { ChatRepository } from "./modules/chat/chat.service.js";
+import type { ModerationClassifier } from "./modules/chat/moderation.js";
 import type { Broadcaster } from "./ws/broadcaster.js";
 import { requireAuth, requireRole } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
@@ -24,6 +27,8 @@ export interface CreateAppOptions {
   authRepo?: AuthRepository;
   matchesRepo?: MatchesRepository;
   predictionsRepo?: PredictionsRepository;
+  chatRepo?: ChatRepository;
+  moderationClassifier?: ModerationClassifier;
   broadcaster?: Broadcaster;
   getSimulator?: (matchId: string) => SimulatorController | null;
   corsOrigin?: string;
@@ -72,6 +77,14 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createPredictionsRouter({
       repo: options.predictionsRepo,
       broadcaster: options.broadcaster,
+    })
+  );
+  app.use(
+    "/api/matches/:id",
+    createChatRouter({
+      repo: options.chatRepo,
+      broadcaster: options.broadcaster,
+      classifier: options.moderationClassifier,
     })
   );
 

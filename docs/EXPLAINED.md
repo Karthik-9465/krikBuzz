@@ -101,3 +101,18 @@ If a client simply queried PostgreSQL for `seq > since` *first* and joined the l
 - *Why is `cycle` in the `UNIQUE` constraint?* — Because the demo match restarts forever. Without `cycle`, a fan who predicted Over 1 in Cycle 1 could never predict Over 1 in Cycle 2.
 - *How do you prevent double-scoring an over?* — Settlement runs inside a PostgreSQL transaction using `FOR UPDATE` and updates rows with `WHERE id = $2 AND scored_at IS NULL`. A second run sees 0 unscored rows and emits no duplicate broadcast.
 - *What if an innings ends early at 10 wickets mid-over?* — `settleAfterBall()` checks `stats.legalBalls >= 6 || stats.inningsWickets >= 10`, settling the final incomplete over once using actual recorded runs (including extras).
+
+---
+
+## Phase 5 — Fan Chat and Moderation
+
+### 1. What was built?
+- SQL migration [`004_chat_messages.sql`](../db/migrations/004_chat_messages.sql) with `chat_messages` table and `(match_id, created_at)` index.
+- Moderation module [`moderation.ts`](../backend/src/modules/chat/moderation.ts) combining deterministic local rules, an injectable `ModerationClassifier`, strict Zod schema validation, and explicit `local_degraded` fallback mode.
+- Chat service & routes ([`chat.service.ts`](../backend/src/modules/chat/chat.service.ts), [`chat.routes.ts`](../backend/src/modules/chat/chat.routes.ts)) enforcing 5 msgs / 10s sliding-window rate limit (`429` + `Retry-After`), 280-char limit, pre-save moderation, and `422` rejection without persisting or broadcasting.
+- React component [`ChatPanel.tsx`](../frontend/src/components/ChatPanel.tsx) displaying live messages, character counter, `429` retry feedback, and `422` moderation feedback.
+
+### 2. Likely evaluator questions
+- *Can an abusive message ever flash on another fan's screen before being deleted?* — No. Moderation runs strictly *before* `INSERT INTO chat_messages` and *before* `broadcaster.publish()`.
+- *What happens if both AI moderation providers go down?* — The system logs the degraded state and enters `local_degraded` mode. Violent threats, slurs, profanity, and spam are still blocked locally with `422`; clean messages keep chat operational without falsely claiming AI approval.
+- *How do you prevent XSS in fan chat?* — React escapes all text inside `{msg.text}` automatically; `dangerouslySetInnerHTML` is never used.

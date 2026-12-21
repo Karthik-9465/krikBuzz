@@ -61,6 +61,19 @@ Plain SQL migrations live in `db/migrations/` and are tracked in `schema_migrati
 - **Idempotent settlement**: Runs on over completion (6 legal balls) or early innings termination (10 wickets). Uses `UPDATE predictions SET points = $1, scored_at = NOW() WHERE id = $2 AND scored_at IS NULL` inside a transaction so no prediction is ever double-scored.
 - **Broadcast**: Publishes `{ type: "leaderboard", entries: [...] }` to the match room whenever new rows are settled.
 
+## 2.4 Fan Chat & Moderation (Phase 5)
+
+- **Rate limit**: Sliding window of max 5 messages per 10 seconds per user (`429` + `Retry-After`).
+- **Moderation pipeline** (executes BEFORE DB save or WebSocket broadcast):
+  1. Authenticate (`requireAuth`) and validate with Zod (1–280 chars).
+  2. Enforce sliding-window rate limit.
+  3. Run deterministic local rules (violent threats, profanity, slurs, spam).
+  4. Run AI moderation classifier (`ModerationClassifier` — Groq primary / OpenRouter fallback plugged in during Phase 6).
+  5. Validate structured `{ abusive: boolean, reason: string }` via Zod.
+  6. If abusive, return HTTP `422` `{ error: "moderation_rejected", reason }`. Never persist or broadcast.
+  7. If AI is unavailable, log and enter `local_degraded` mode (obvious abuse still blocked; never falsely logged as an AI approval).
+- **XSS safety**: Rendered as plain React text nodes in `ChatPanel.tsx`; never `dangerouslySetInnerHTML`.
+
 ## 3. Authentication & Security Model
 
 - **Password hashing**: `bcrypt` with cost factor 12.

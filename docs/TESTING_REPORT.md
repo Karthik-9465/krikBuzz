@@ -79,3 +79,19 @@ npm test
 - **Vitest**: **9 test files passed, 44/44 tests passed** (5.38s):
   - `tests/predictions.test.ts` — 4/4 passed (bucket boundaries `5/6` and `10/11`, 10/3/0 scoring, invalid bucket `400`, duplicate `409`, late locked over `409`, next-cycle prediction allowed, early 10-wicket settlement, idempotent non-double scoring, leaderboard sorting & WS broadcast).
   - Phase 1–3 regression suites — 40/40 passed.
+
+## Phase 5 — Fan Chat & Moderation (2026-12-21)
+
+### Commands Executed
+```bash
+npm run typecheck
+npm run build
+npm test
+```
+
+### Results
+- **Typecheck**: Passed (`backend` + `frontend`).
+- **Build**: Passed (`frontend` Vite bundle + `backend` `tsc`).
+- **Vitest**: **10 test files passed, 50/50 tests passed** (5.46s):
+  - `tests/chat.test.ts` — 6/6 passed (clean send+broadcast, `400`/`401` validation, local rule `422`, AI moderation `422`, 5-msg/10s sliding-window `429` + `Retry-After`, `local_degraded` mode when AI fails).
+  - Phase 1–4 regression suites — 44/44 passed.

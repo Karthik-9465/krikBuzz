@@ -12,7 +12,7 @@ A real-time cricket match centre with AI commentary, ball-by-ball updates, over 
 | Phase 2 | Cricket Engine, Simulator, Advisory Lock, Ball History API | Complete (34/34 tests passing; awaiting live Postgres verification) |
 | Phase 3 | Realtime WebSocket Rooms, Outbox Dispatcher, Replay Algorithm, Load Test | Complete (40/40 tests passing; live 50-client load test pending deployment URL) |
 | Phase 4 | Predictions & Leaderboard | Complete (44/44 tests passing) |
-| Phase 5 | Fan Chat & AI Moderation | Pending |
+| Phase 5 | Fan Chat & AI Moderation | Complete (50/50 tests passing; live Groq/OpenRouter moderation wired in Phase 6) |
 | Phase 6 | Multi-Provider AI (Groq + OpenRouter), Commentary & Ask the Match | Pending |
 | Phase 7 | Google Stitch UI & Full Frontend Integration | Pending |
 | Phase 8 | Bonus Features | Pending |
