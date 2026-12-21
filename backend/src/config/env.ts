@@ -1,0 +1,62 @@
+import { z } from "zod";
+import dotenv from "dotenv";
+
+// Load .env from repo root or backend directory during local dev.
+dotenv.config();
+dotenv.config({ path: "../.env" });
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    CORS_ORIGIN: z.string().optional().default(""),
+    DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+    JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
+    JWT_EXPIRES_IN: z.string().min(1).default("24h"),
+    ADMIN_EMAIL: z.string().email().optional(),
+    ADMIN_PASSWORD: z.string().min(8).optional(),
+    ADMIN_NAME: z.string().min(1).default("Match Admin"),
+    DEMO_FAN_EMAIL: z.string().email().optional().or(z.literal("")),
+    DEMO_FAN_PASSWORD: z.string().min(8).optional().or(z.literal("")),
+    DEMO_FAN_NAME: z.string().min(1).default("Demo Fan"),
+    SIM_INTERVAL_MS: z.coerce.number().int().min(250).max(60000).default(2000),
+  })
+  .superRefine((val, ctx) => {
+    // Enforce stronger JWT secret in production.
+    if (val.NODE_ENV === "production" && val.JWT_SECRET.length < 32) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["JWT_SECRET"],
+        message: "JWT_SECRET must be at least 32 characters in production",
+      });
+    }
+    if ((val.ADMIN_EMAIL && !val.ADMIN_PASSWORD) || (!val.ADMIN_EMAIL && val.ADMIN_PASSWORD)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["ADMIN_EMAIL"],
+        message: "Both ADMIN_EMAIL and ADMIN_PASSWORD must be provided together",
+      });
+    }
+  });
+
+export type AppEnv = z.infer<typeof envSchema>;
+
+export function parseEnv(raw: NodeJS.ProcessEnv): AppEnv {
+  const parsed = envSchema.safeParse(raw);
+  if (!parsed.success) {
+    const details = parsed.error.issues
+      .map((issue) => `${issue.path.join(".") || "env"}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid environment configuration: ${details}`);
+  }
+  return parsed.data;
+}
+
+let cachedEnv: AppEnv | null = null;
+
+export function getEnv(): AppEnv {
+  if (!cachedEnv) {
+    cachedEnv = parseEnv(process.env);
+  }
+  return cachedEnv;
+}

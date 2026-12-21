@@ -1,0 +1,16 @@
+node_modules
+backend/node_modules
+frontend/node_modules
+.env
+.env.*
+!.env.example
+.git
+dist
+backend/dist
+frontend/dist
+coverage
+playwright-report
+test-results
+docs
+README.md
+ARCHITECTURE.md
