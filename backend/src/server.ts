@@ -7,6 +7,10 @@ import { closePool } from "./db/pool.js";
 import { attachWebSocketServer } from "./ws/wsServer.js";
 import { OutboxDispatcher } from "./ws/outboxDispatcher.js";
 import { BallSimulator } from "./modules/simulator/ballSimulator.js";
+import {
+  createPredictionsService,
+  pgPredictionsRepository,
+} from "./modules/predictions/predictions.service.js";
 
 async function start(): Promise<void> {
   const env = getEnv();
@@ -28,13 +32,17 @@ async function start(): Promise<void> {
     broadcaster: ws.hub,
     pollIntervalMs: 250,
   });
+  const predictionsService = createPredictionsService(pgPredictionsRepository, ws.hub);
 
   const demoSimulator = new BallSimulator({
     matchId: "demo",
     intervalMs: env.SIM_INTERVAL_MS,
-    onBallCommitted: () => {
+    onBallCommitted: (ball) => {
       // Trigger low-latency drain right after commit; interval poll acts as safety net.
       void outboxDispatcher.drainOnce();
+      void predictionsService.settleAfterBall(ball).catch((err) => {
+        console.error("Prediction settlement failed:", err);
+      });
     },
   });
 

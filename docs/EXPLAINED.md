@@ -86,3 +86,18 @@ If a client simply queried PostgreSQL for `seq > since` *first* and joined the l
 - *What happens if the server crashes right after committing a ball to PostgreSQL?* — Because `balls` and `event_outbox` are written in the same transaction, the unpublished row remains in `event_outbox`. On restart, `OutboxDispatcher` drains it and broadcasts it.
 - *What prevents one slow mobile client on 2G from blocking all other fans?* — `safeSend()` checks `socket.bufferedAmount` against a 1 MiB ceiling and terminates slow consumers immediately. They reconnect cleanly using `?since=<lastSeq>` when their network recovers.
 - *Why separate `Broadcaster` into an interface?* — So horizontal scaling with Redis Pub/Sub in Phase 8 is a drop-in adapter rather than a rewrite of the simulator or outbox dispatcher.
+
+---
+
+## Phase 4 — Predictions and Leaderboard
+
+### 1. What was built?
+- SQL migration [`003_predictions.sql`](../db/migrations/003_predictions.sql) with `UNIQUE (match_id, user_id, cycle, innings, over)`.
+- Pure scoring module [`predictionScoring.ts`](../backend/src/modules/predictions/predictionScoring.ts) (`0-5`, `6-10`, `11+`, 10 pts exact, 3 pts adjacent, 0 pts opposite).
+- [`predictions.service.ts`](../backend/src/modules/predictions/predictions.service.ts) and [`predictions.routes.ts`](../backend/src/modules/predictions/predictions.routes.ts) implementing `POST /api/matches/:id/predictions`, `GET /api/matches/:id/leaderboard`, over-locking, and transactional idempotent settlement + WebSocket leaderboard broadcast.
+- Reusable React components [`PredictionsPanel.tsx`](../frontend/src/components/PredictionsPanel.tsx) and [`LeaderboardPanel.tsx`](../frontend/src/components/LeaderboardPanel.tsx).
+
+### 2. Likely evaluator questions
+- *Why is `cycle` in the `UNIQUE` constraint?* — Because the demo match restarts forever. Without `cycle`, a fan who predicted Over 1 in Cycle 1 could never predict Over 1 in Cycle 2.
+- *How do you prevent double-scoring an over?* — Settlement runs inside a PostgreSQL transaction using `FOR UPDATE` and updates rows with `WHERE id = $2 AND scored_at IS NULL`. A second run sees 0 unscored rows and emits no duplicate broadcast.
+- *What if an innings ends early at 10 wickets mid-over?* — `settleAfterBall()` checks `stats.legalBalls >= 6 || stats.inningsWickets >= 10`, settling the final incomplete over once using actual recorded runs (including extras).

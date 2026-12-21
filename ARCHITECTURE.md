@@ -54,6 +54,13 @@ Plain SQL migrations live in `db/migrations/` and are tracked in `schema_migrati
 - **OutboxDispatcher** (`backend/src/ws/outboxDispatcher.ts`): Polls unpublished rows from `event_outbox` (`ORDER BY match_id, seq`), publishes to the `Broadcaster`, marks `published_at`, and preserves per-match ordering on transient errors by pausing only the failing match until retry.
 - **Client resilience** (`frontend/src/lib/liveSocket.ts`): Exponential backoff with jitter, `lastSeq` persistence across reconnects, deduplication, and REST gap recovery.
 
+## 2.3 Predictions & Leaderboard (Phase 4)
+
+- **Cycle-aware uniqueness** (`003_predictions.sql`): `UNIQUE (match_id, user_id, cycle, innings, over)` ensures fans can predict the same over again in subsequent simulator cycles while preventing duplicates within a cycle (HTTP `409`).
+- **Server-side over lock**: `hasOverStarted()` rejects predictions once any delivery exists for `(match_id, cycle, innings, over)` (HTTP `409`).
+- **Idempotent settlement**: Runs on over completion (6 legal balls) or early innings termination (10 wickets). Uses `UPDATE predictions SET points = $1, scored_at = NOW() WHERE id = $2 AND scored_at IS NULL` inside a transaction so no prediction is ever double-scored.
+- **Broadcast**: Publishes `{ type: "leaderboard", entries: [...] }` to the match room whenever new rows are settled.
+
 ## 3. Authentication & Security Model
 
 - **Password hashing**: `bcrypt` with cost factor 12.

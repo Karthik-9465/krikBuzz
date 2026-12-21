@@ -12,6 +12,9 @@ import {
   type SimulatorController,
 } from "./modules/matches/matches.routes.js";
 import type { MatchesRepository } from "./modules/matches/matches.service.js";
+import { createPredictionsRouter } from "./modules/predictions/predictions.routes.js";
+import type { PredictionsRepository } from "./modules/predictions/predictions.service.js";
+import type { Broadcaster } from "./ws/broadcaster.js";
 import { requireAuth, requireRole } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
@@ -20,6 +23,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export interface CreateAppOptions {
   authRepo?: AuthRepository;
   matchesRepo?: MatchesRepository;
+  predictionsRepo?: PredictionsRepository;
+  broadcaster?: Broadcaster;
   getSimulator?: (matchId: string) => SimulatorController | null;
   corsOrigin?: string;
 }
@@ -60,6 +65,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createMatchesRouter({
       matchesRepo: options.matchesRepo,
       getSimulator: options.getSimulator,
+    })
+  );
+  app.use(
+    "/api/matches/:id",
+    createPredictionsRouter({
+      repo: options.predictionsRepo,
+      broadcaster: options.broadcaster,
     })
   );
 

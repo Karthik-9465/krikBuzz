@@ -63,3 +63,19 @@ npm test
 
 ### Not Yet Executed (Blocked by Environment)
 - Live 50-client `scripts/loadtest.ts` run against the deployed public URL (awaiting hosted PostgreSQL & public deployment URL).
+
+## Phase 4 — Predictions & Leaderboard (2026-12-21)
+
+### Commands Executed
+```bash
+npm run typecheck
+npm run build
+npm test
+```
+
+### Results
+- **Typecheck**: Passed (`backend` + `frontend`).
+- **Build**: Passed (`frontend` Vite bundle + `backend` `tsc`).
+- **Vitest**: **9 test files passed, 44/44 tests passed** (5.38s):
+  - `tests/predictions.test.ts` — 4/4 passed (bucket boundaries `5/6` and `10/11`, 10/3/0 scoring, invalid bucket `400`, duplicate `409`, late locked over `409`, next-cycle prediction allowed, early 10-wicket settlement, idempotent non-double scoring, leaderboard sorting & WS broadcast).
+  - Phase 1–3 regression suites — 40/40 passed.
