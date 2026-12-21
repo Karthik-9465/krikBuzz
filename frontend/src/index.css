@@ -1,1 +1,25 @@
 @import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --kb-bg: #070b14;
+  --kb-surface: #0f172a;
+  --kb-border: #1e293b;
+  --kb-accent: #10b981;
+}
+
+body {
+  background-color: var(--kb-bg);
+  color: #f8fafc;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
