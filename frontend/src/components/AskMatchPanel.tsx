@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Sparkles, Send } from "lucide-react";
+import { Mic, MicOff, Sparkles, Send } from "lucide-react";
 
 const SUGGESTED_QUESTIONS = [
   "What is the current score?",
@@ -7,6 +7,15 @@ const SUGGESTED_QUESTIONS = [
   "Who is the top bowler?",
   "How many boundaries?",
 ];
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+}
 
 export interface AskMatchPanelProps {
   matchId: string;
@@ -17,7 +26,40 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
   const [answer, setAnswer] = useState<string | null>(null);
   const [lastAsked, setLastAsked] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const SpeechCtor =
+    typeof window !== "undefined"
+      ? (window as unknown as {
+          SpeechRecognition?: new () => SpeechRecognitionLike;
+          webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+        }).SpeechRecognition ??
+        (window as unknown as {
+          webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+        }).webkitSpeechRecognition
+      : undefined;
+
+  const startVoiceInput = () => {
+    if (!SpeechCtor || listening) return;
+    try {
+      const recognition = new SpeechCtor();
+      recognition.lang = "en-IN";
+      recognition.interimResults = false;
+      recognition.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          void ask(transcript);
+        }
+      };
+      recognition.onerror = () => setListening(false);
+      recognition.onend = () => setListening(false);
+      setListening(true);
+      recognition.start();
+    } catch {
+      setListening(false);
+    }
+  };
 
   const ask = async (rawQuestion: string) => {
     const trimmed = rawQuestion.trim();
@@ -92,6 +134,22 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
           aria-label="Ask a question about the match"
           className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
         />
+        {SpeechCtor && (
+          <button
+            type="button"
+            onClick={startVoiceInput}
+            disabled={loading || listening}
+            aria-label="Ask by voice"
+            title="Ask by voice"
+            className={`inline-flex items-center justify-center rounded-xl border px-3 py-2 transition ${
+              listening
+                ? "border-rose-500/50 bg-rose-500/20 text-rose-200 animate-pulse"
+                : "border-slate-700 bg-slate-950 text-slate-300 hover:border-emerald-500/60 hover:text-emerald-200"
+            }`}
+          >
+            {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+          </button>
+        )}
         <button
           type="submit"
           disabled={loading || !question.trim()}

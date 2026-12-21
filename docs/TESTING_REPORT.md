@@ -133,3 +133,17 @@ npm test
 
 ### Not Yet Executed (Blocked by Environment)
 - Playwright live browser E2E against a deployed public URL with live PostgreSQL.
+
+## Phase 8 — Bonus Features (2026-12-21)
+
+### Commands Executed
+```bash
+npm run typecheck
+npm run build
+npm test
+```
+
+### Results
+- **Typecheck**: Passed (`backend` + `frontend`).
+- **Build**: Passed (`frontend` Vite bundle 265.62 kB / gzip 80.42 kB + `backend` `tsc`).
+- **Vitest**: **13 test files passed, 73/73 tests passed** (5.91s), including `tests/summary.test.ts` (2/2 passed).

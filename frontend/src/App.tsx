@@ -71,6 +71,7 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [wsStatus, setWsStatus] = useState<LiveConnectionState>("connecting");
   const [lastSeq, setLastSeq] = useState(0);
+  const [wicketAlert, setWicketAlert] = useState<string | null>(null);
 
   // Restore signed-in user session if a token exists in localStorage.
   useEffect(() => {
@@ -172,6 +173,14 @@ export default function App() {
             if (prev.some((b) => b.seq === incomingBall.seq)) return prev;
             return [...prev, incomingBall];
           });
+          if (incomingBall.wicket) {
+            setWicketAlert(
+              `WICKET! ${incomingBall.batter} dismissed (${incomingBall.wicketType ?? "out"}) by ${incomingBall.bowler}`
+            );
+            window.setTimeout(() => {
+              if (active) setWicketAlert(null);
+            }, 5000);
+          }
           setMatch((prev) =>
             prev
               ? {
@@ -345,6 +354,17 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-4 sm:py-6 space-y-4 sm:space-y-5">
+        {/* Wicket notification toast */}
+        {wicketAlert && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-100"
+          >
+            {wicketAlert}
+          </div>
+        )}
+
         {/* Reconnecting banner */}
         {wsStatus === "reconnecting" && (
           <div

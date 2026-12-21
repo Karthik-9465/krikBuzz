@@ -156,3 +156,13 @@ If a client simply queried PostgreSQL for `seq > since` *first* and joined the l
   - [`AskMatchPanel.tsx`](../frontend/src/components/AskMatchPanel.tsx) — suggested questions + database-grounded AI Q&A
   - [`AdminPanel.tsx`](../frontend/src/components/AdminPanel.tsx) — Start / Stop / New Cycle simulator controls visible only to `admin` users (with server-side RBAC always enforced)
 - Integrated everything in [`App.tsx`](../frontend/src/App.tsx) with a sticky broadcast header, live scoreboard hero (`tabular-nums`), reconnecting banner, mobile 4-tab switcher (`360px`+), and two-column desktop broadcast layout (`lg:grid-cols-12`).
+
+---
+
+## Phase 8 — Bonus Features
+
+### What was built?
+- **Voice Ask the Match** in [`AskMatchPanel.tsx`](../frontend/src/components/AskMatchPanel.tsx) using the browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`) where supported, hidden cleanly when unsupported.
+- **Grounded Innings Summary** ([`005_innings_summaries.sql`](../db/migrations/005_innings_summaries.sql), [`SummaryService.ts`](../backend/src/modules/ai/services/SummaryService.ts), `GET /api/matches/:id/summary`) producing **exactly three grounded highlights** and broadcasting `innings_summary`.
+- **Wicket alert toast** in [`App.tsx`](../frontend/src/App.tsx) (`aria-live="polite"`) triggered on live wickets.
+- **PWA manifest** ([`manifest.webmanifest`](../frontend/public/manifest.webmanifest)) linked from [`index.html`](../frontend/index.html) with matching theme color.
