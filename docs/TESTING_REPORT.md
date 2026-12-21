@@ -147,3 +147,20 @@ npm test
 - **Typecheck**: Passed (`backend` + `frontend`).
 - **Build**: Passed (`frontend` Vite bundle 265.62 kB / gzip 80.42 kB + `backend` `tsc`).
 - **Vitest**: **13 test files passed, 73/73 tests passed** (5.91s), including `tests/summary.test.ts` (2/2 passed).
+
+## Phase 9 — Final Audit Checklist (2026-12-21)
+
+| # | Check | Status |
+|---|---|---|
+| 1 | Unit tests (scoreboard, simulator, env, predictions, AI, summary) | **Passed** |
+| 2 | Contract tests (health, auth/RBAC, matches, balls, simulate, chat, ask) | **Passed** |
+| 3 | WebSocket replay & mid-replay race tests | **Passed** |
+| 4 | Outbox ordering & retry tests | **Passed** |
+| 5 | Ask the Match eval suite (14 scenarios + REST contract) | **Passed** |
+| 6 | TypeScript typecheck (backend + frontend) | **Passed** |
+| 7 | Production builds (`frontend/dist` + `backend/dist`) | **Passed** |
+| 8 | Secret scan (working tree + git history) | **Verified below** |
+| 9 | Real PostgreSQL migration smoke test | **Pending** (no local Docker/`psql` or hosted `DATABASE_URL`) |
+| 10 | Live 50-client `scripts/loadtest.ts` on public URL | **Pending** (awaiting deployment) |
+| 11 | Playwright E2E against public URL | **Pending** (awaiting deployment) |
+| 12 | Public GitHub repo push & always-on deployment | **Pending** (awaiting user push/deploy) |

@@ -166,3 +166,19 @@ If a client simply queried PostgreSQL for `seq > since` *first* and joined the l
 - **Grounded Innings Summary** ([`005_innings_summaries.sql`](../db/migrations/005_innings_summaries.sql), [`SummaryService.ts`](../backend/src/modules/ai/services/SummaryService.ts), `GET /api/matches/:id/summary`) producing **exactly three grounded highlights** and broadcasting `innings_summary`.
 - **Wicket alert toast** in [`App.tsx`](../frontend/src/App.tsx) (`aria-live="polite"`) triggered on live wickets.
 - **PWA manifest** ([`manifest.webmanifest`](../frontend/public/manifest.webmanifest)) linked from [`index.html`](../frontend/index.html) with matching theme color.
+
+---
+
+## 20-Minute Technical Walkthrough Cheat Sheet
+
+| Topic | One-Sentence Explanation to Give Evaluator | File |
+|---|---|---|
+| **Auth / RBAC** | `signup` omits `role` from Zod and hardcodes `'fan'` in SQL; admin is seeded idempotently from env without overwriting passwords; JWT + `requireRole('admin')` enforces RBAC server-side. | `backend/src/modules/auth/` |
+| **Cricket Scoring** | Pure function `computeScoreboard(balls, scope?)` sums `runs_bat + extras`, tracks integer `legalBalls` (wides/no-balls excluded), formats `O.B` only at output, credits run-outs to team not bowler, and isolates `(cycle, innings)`. | `backend/src/modules/cricket/scoreboard.ts` |
+| **Simulator & Locks** | `pg_try_advisory_lock` prevents duplicate writers across instances. One transaction allocates `seq` via `UPDATE matches SET last_seq = last_seq + 1 ... RETURNING last_seq`, inserts the ball, and inserts the outbox event. | `backend/src/modules/simulator/ballSimulator.ts` |
+| **Replay Algorithm** | Socket joins room in `BUFFERING` mode *before* querying DB, replays `seq > since` ascending, flushes buffered events with `seq > lastSentSeq`, and goes `LIVE` — zero gaps, zero duplicates. | `backend/src/ws/wsServer.ts` |
+| **Transactional Outbox** | Committing `balls` and `event_outbox` together guarantees a crash never drops a committed ball; `OutboxDispatcher` retries transient failures while preserving per-match sequence order. | `backend/src/ws/outboxDispatcher.ts` |
+| **Predictions** | Cycle-aware `UNIQUE(match_id, user_id, cycle, innings, over)` lets fans predict across endless cycles; `hasOverStarted` locks live overs (`409`); `FOR UPDATE` + `WHERE scored_at IS NULL` prevents double-scoring. | `backend/src/modules/predictions/` |
+| **Chat Moderation** | Sliding window (5/10s → `429` + `Retry-After`) → local rules → Groq/OpenRouter JSON classification → `422` rejection *before* save/broadcast; `local_degraded` mode keeps chat safe if AI is down. | `backend/src/modules/chat/` |
+| **AI Fallback & Grounding** | `AIOrchestrator` retries Groq then falls back to OpenRouter; commentary runs async in a bounded queue with numeric claim checks; Ask the Match uses 10 allowlisted tools, blocks prompt/SQL injection, and verifies every number against DB results. | `backend/src/modules/ai/` |
+| **100k Scale** | First bottleneck is single-node WS fan-out and reconnect DB storms; solve with Redis Pub/Sub behind `Broadcaster`, Redis sorted-set leaderboard, CDN caching for static/REST reads, pooled DB + replicas, and single-generation cached commentary. | `ARCHITECTURE.md` |
