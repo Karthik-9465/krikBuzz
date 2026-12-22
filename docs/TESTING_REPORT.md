@@ -164,3 +164,51 @@ npm test
 | 10 | Live 50-client `scripts/loadtest.ts` on public URL | **Pending** (awaiting deployment) |
 | 11 | Playwright E2E against public URL | **Pending** (awaiting deployment) |
 | 12 | Public GitHub repo push & always-on deployment | **Pending** (awaiting user push/deploy) |
+
+## Phase 9, Step 1 — Real PostgreSQL Verification (2026-12-22)
+
+### Environment Blocker (Exact)
+Real PostgreSQL execution **could not be run** on this Windows host because:
+- `docker` / Docker Desktop: **not installed**
+- `psql` / PostgreSQL service (`C:\Program Files\PostgreSQL`): **not installed**
+- `podman`: **not installed**
+- WSL: **not installed**
+- `.env` / `backend/.env` / `DATABASE_URL`: **not configured**
+
+No PostgreSQL integration test is marked as passed. `backend/tests/pg-integration.test.ts` is cleanly **skipped** (`4 skipped`) until `TEST_DATABASE_URL` is provided.
+
+### Static SQL & DB Layer Audit Findings (Migrations 001–005)
+- **Required PostgreSQL version**: `postgres:16-alpine` (configured in `docker-compose.yml`). Uses `pgcrypto` (`gen_random_uuid()`), `TIMESTAMPTZ`, `JSONB`, `BIGINT`, and `FILTER (WHERE ...)` aggregates.
+- **Migration order verified statically**:
+  1. `001_initial_schema.sql` (`pgcrypto`, `users`, `matches`)
+  2. `002_balls_and_outbox.sql` (`balls`, `commentary`, `event_outbox`, indexes — references `matches`)
+  3. `003_predictions.sql` (`predictions`, `UNIQUE(match_id, user_id, cycle, innings, over)`, indexes — references `matches`, `users`)
+  4. `004_chat_messages.sql` (`chat_messages`, 280-char check, index — references `matches`, `users`)
+  5. `005_innings_summaries.sql` (`innings_summaries` — references `matches`)
+- **Docker path resolution verified**: From `/app/backend/dist/db/migrate.js`, `../../../db/migrations` resolves to `/app/db/migrations`.
+
+### Defects Found & Fixed
+1. **`backend/src/db/pool.ts`**: Missing `pool.on("error", ...)` listener — an idle PostgreSQL disconnect during a managed DB restart would emit an unhandled error and crash Node.js. **Fixed.**
+2. **`backend/src/config/env.ts`**: Optional `ADMIN_EMAIL` / `ADMIN_PASSWORD` rejected empty string `""` (unlike `DEMO_FAN_EMAIL`), risking startup failure if left blank in a hosting dashboard. **Fixed.**
+3. **`backend/src/server.ts`**: `demoSimulator.stop()` previously ran inside `server.close()` callback, allowing a tick to fire while draining connections. Now stopped immediately alongside `outboxDispatcher.stop()`. **Fixed.**
+4. **Added `backend/tests/pg-integration.test.ts`**: Opt-in real PostgreSQL integration test covering health check, ordered idempotent migrations `001`–`005`, idempotent seed, signup/login RBAC, transactional ball + `event_outbox` persistence, and REST ball retrieval.
+
+### Automated Verification Executed
+```bash
+npm --prefix backend run typecheck   # Passed
+npm --prefix backend run build       # Passed
+npm test                             # 13 passed | 1 skipped (14 files); 73 passed | 4 skipped (77 tests)
+```
+
+### Commands to Run Once PostgreSQL Is Available
+```powershell
+# 1. Start PostgreSQL 16 (after installing Docker Desktop) or use a managed Postgres URL
+docker compose up -d
+
+# 2. Run migrations 001–005
+npm run migrate
+
+# 3. Execute real PostgreSQL integration tests
+$env:TEST_DATABASE_URL="postgresql://krikbuzz:krikbuzz_dev_password@localhost:5432/krikbuzz"
+npm --prefix backend test
+```

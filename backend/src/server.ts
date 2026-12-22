@@ -117,10 +117,12 @@ async function start(): Promise<void> {
 
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}, shutting down gracefully...`);
+    // Stop producers first so no new DB transactions start while connections drain.
     outboxDispatcher.stop();
+    const simStopPromise = demoSimulator.stop();
     ws.close();
     server.close(async () => {
-      await demoSimulator.stop();
+      await simStopPromise;
       await closePool();
       process.exit(0);
     });

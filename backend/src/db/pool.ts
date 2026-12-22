@@ -14,6 +14,10 @@ export function getPool(): pg.Pool {
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
     });
+    // Prevent idle-client disconnects (e.g. managed DB restart) from crashing Node.js.
+    pool.on("error", (err) => {
+      console.error("Unexpected PostgreSQL pool error on idle client:", err.message);
+    });
   }
   return pool;
 }
