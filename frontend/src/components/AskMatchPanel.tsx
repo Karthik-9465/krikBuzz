@@ -125,13 +125,17 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
         }}
         className="flex gap-2"
       >
+        <label htmlFor="ask-match-input" className="sr-only">
+          Ask a question about the match
+        </label>
         <input
+          id="ask-match-input"
+          name="question"
           type="text"
           value={question}
           maxLength={300}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Ask about score, wickets, extras..."
-          aria-label="Ask a question about the match"
           className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
         />
         {SpeechCtor && (

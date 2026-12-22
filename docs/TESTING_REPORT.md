@@ -212,3 +212,36 @@ npm run migrate
 $env:TEST_DATABASE_URL="postgresql://krikbuzz:krikbuzz_dev_password@localhost:5432/krikbuzz"
 npm --prefix backend test
 ```
+
+## Real PostgreSQL Integration & Manual Browser QA Audit (2026-12-22)
+
+### Automated Verification Results
+- **Typecheck**: Passed (`npm run typecheck` — backend + frontend).
+- **Build**: Passed (`npm run build` — Vite `frontend/dist` + `backend/dist`).
+- **Unit tests**: **13 passed (13) files, 73 passed (73) tests** (`npm --prefix backend run test:unit`).
+- **Real PostgreSQL integration tests**: **1 passed (1) file, 4 passed (4) tests** (`npm --prefix backend run test:integration` against isolated Railway test DB `TEST_DATABASE_URL`, `19.39s`):
+  1. Connects to PostgreSQL and passes health check (`1399ms`).
+  2. Runs migrations `001`–`005` in order and is idempotent (`2317ms`).
+  3. Seeds `demo` match and admin idempotently without overwriting (`3863ms`).
+  4. Supports signup (forcing `fan`), admin login, matches, balls, and transactional simulator + `event_outbox` persistence (`11326ms`).
+
+### Verified Fixes From Manual Browser QA Audit (Chrome + Real Test DB)
+1. **Fan Chat WebSocket broadcasting (HIGH) — FIXED & VERIFIED**:
+   - Root cause: `createApp(...)` in `backend/src/server.ts` was called before `attachWebSocketServer(server)` and did not receive `broadcaster: ws.hub`.
+   - Fix: Attached WebSocket server first, passed `broadcaster: ws.hub` to `createApp(...)`, then attached `server.on("request", app)`.
+   - Evidence: Sending `"Live broadcast fix verified!"` returned `POST /api/matches/demo/chat [201]` and rendered **immediately** in Fan Chat **without refreshing** and **only once**; `"You are an idiot!"` returned `422` and did not appear.
+2. **Final-over prediction locking (MEDIUM) — FIXED & VERIFIED**:
+   - Root cause: `frontend/src/App.tsx` clamped `nextOpenOver` with `Math.min(maxOvers, completedOvers + (inOver ? 2 : 1))`, keeping Over 10 shown as `Open` after it started.
+   - Fix: Removed the clamp, factored in `lastBall.over` scoped to `(cycle, innings)` (handles illegal first deliveries too), set `nextOpenOver = startedThroughOver + 1`, and `locked = nextOpenOver > maxOvers || scoreboard.wickets >= 10`.
+   - Evidence:
+     - Before final over (`Cycle 1 • Innings 2`, `69/4 (8.1 ov)`, `Seq #111`): badge showed `Inn 2 • Over 10 Open`, buttons enabled.
+     - Final over start (`77/4 (9.1 ov)`, `Seq #117`, ball `10.1`): badge switched immediately to amber `Locked` with Lock icon; bucket buttons and submit button disabled (`Over in progress`).
+     - Backend rejection (`POST /api/matches/demo/predictions` for `innings: 2, over: 10, bucket: "6-10"` at `9.1 ov`): returned **`409`** `{ "error": "over_locked", "message": "Predictions for innings 2, over 10 are closed" }`.
+     - Cycle transition (`Cycle 2 • Innings 1`, `0/0 (0.1 ov)`, `Seq #123`): unlocked cleanly to `Inn 1 • Over 2 Open` with leaderboard preserved (`#1 QA Browser Fan 3 pts`, `#2 QA Pred Fan 3 pts`).
+3. **Form accessibility (LOW) — FIXED & VERIFIED**:
+   - Fix: Added `id`/`name` attributes and `<label className="sr-only">` to inputs in `ChatPanel.tsx` and `AskMatchPanel.tsx`.
+   - Evidence: Clean browser reload (`ignoreCache: true`) reported `<no console messages found>` (0 issues, 0 errors, 0 warnings).
+
+### Pending Verification (Not Yet Completed)
+- **Live AI providers**: `GROQ_API_KEY`, `GROQ_MODEL`, `OPENROUTER_API_KEY`, and `OPENROUTER_MODEL` are not configured in `.env`; live Groq → OpenRouter fallback switching remains pending API keys (template/degraded/deterministic fallbacks are verified).
+- **Production deployment**: Push to public GitHub repo, deploy Dockerfile + managed PostgreSQL to production host, verify public URL in incognito browser, and run the 50-client `scripts/loadtest.ts` against the live URL.

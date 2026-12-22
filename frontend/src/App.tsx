@@ -251,13 +251,20 @@ export default function App() {
   const predictionState = useMemo(() => {
     const activeInnings: 1 | 2 = scoreboard.innings ?? 1;
     const completedOvers = Math.floor(scoreboard.legalBalls / 6);
-    const inOver = scoreboard.legalBalls % 6 > 0;
     const maxOvers = match?.oversPerInnings ?? 10;
-    // Next over that has NOT started yet.
-    const nextOpenOver = Math.min(maxOvers, completedOvers + (inOver ? 2 : 1));
-    const locked = completedOvers >= maxOvers;
+    const currentCycle = match?.cycle ?? scoreboard.cycle ?? 1;
+    // Account for both legal and illegal first deliveries of an over.
+    const lastBallOver =
+      scoreboard.lastBall &&
+      scoreboard.lastBall.cycle === currentCycle &&
+      scoreboard.lastBall.innings === activeInnings
+        ? scoreboard.lastBall.over
+        : 0;
+    const startedThroughOver = Math.max(completedOvers, lastBallOver);
+    const nextOpenOver = startedThroughOver + 1;
+    const locked = nextOpenOver > maxOvers || scoreboard.wickets >= 10;
     return { activeInnings, nextOpenOver, maxOvers, locked };
-  }, [scoreboard.innings, scoreboard.legalBalls, match?.oversPerInnings]);
+  }, [scoreboard.innings, scoreboard.legalBalls, scoreboard.lastBall, scoreboard.cycle, scoreboard.wickets, match?.oversPerInnings, match?.cycle]);
 
   const activeBatters = scoreboard.batters.filter((b) => !b.out).slice(-2);
   const currentBowler = scoreboard.lastBall

@@ -57,14 +57,16 @@ async function start(): Promise<void> {
 
   let commentaryService: CommentaryService | null = null;
 
+  const server = http.createServer();
+  const ws = attachWebSocketServer(server);
   const app = createApp({
     corsOrigin: env.CORS_ORIGIN,
+    broadcaster: ws.hub,
     moderationClassifier,
     askMatchService,
     getSimulator: (matchId) => (matchId === "demo" ? demoSimulator : null),
   });
-  const server = http.createServer(app);
-  const ws = attachWebSocketServer(server);
+  server.on("request", app);
   commentaryService = new CommentaryService({
     orchestrator: aiOrchestrator,
     broadcaster: ws.hub,

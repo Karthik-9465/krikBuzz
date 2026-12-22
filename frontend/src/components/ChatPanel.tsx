@@ -113,14 +113,18 @@ export function ChatPanel({ matchId, messages, token }: ChatPanelProps) {
 
       <form onSubmit={(e) => void handleSend(e)} className="space-y-2">
         <div className="flex gap-2">
+          <label htmlFor="chat-message-input" className="sr-only">
+            Chat message
+          </label>
           <input
+            id="chat-message-input"
+            name="chatMessage"
             type="text"
             value={text}
             maxLength={MAX_LENGTH}
             onChange={(e) => setText(e.target.value)}
             disabled={!token || sending}
             placeholder={token ? "Say something about the match..." : "Sign in to chat"}
-            aria-label="Chat message"
             className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-50"
           />
           <button
