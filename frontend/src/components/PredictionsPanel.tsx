@@ -62,18 +62,18 @@ export function PredictionsPanel({
   return (
     <section
       aria-label="Over Predictions"
-      className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5"
+      className="kb-card p-4 sm:p-5"
     >
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
-          <Target className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-sm font-semibold text-white">Predict Next Over</h2>
+          <Target className="h-4 w-4 text-[#22C55E]" />
+          <h2 className="text-sm font-semibold text-[#F8FAFC]">Predict Next Over</h2>
         </div>
         <span
           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
             locked
               ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
-              : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+              : "border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E]"
           }`}
         >
           {locked && <Lock className="h-3 w-3" />}
@@ -81,9 +81,9 @@ export function PredictionsPanel({
         </span>
       </div>
 
-      <p className="text-xs text-slate-400 mb-3">
-        Exact bucket: <span className="text-emerald-300 font-medium">10 pts</span> • Adjacent:{" "}
-        <span className="text-slate-200 font-medium">3 pts</span> (includes extras).
+      <p className="text-xs text-[#94A3B8] mb-3">
+        Exact bucket: <span className="text-[#22C55E] font-semibold">10 pts</span> • Adjacent:{" "}
+        <span className="text-[#F8FAFC] font-medium">3 pts</span> (includes extras).
       </p>
 
       <div className="grid grid-cols-3 gap-2 mb-3">
@@ -95,10 +95,10 @@ export function PredictionsPanel({
               type="button"
               onClick={() => setSelected(bucket)}
               disabled={locked || submitting}
-              className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
+              className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition tabular-nums ${
                 active
-                  ? "border-emerald-500 bg-emerald-500/15 text-emerald-200"
-                  : "border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-500"
+                  ? "border-[#22C55E] bg-[#22C55E]/15 text-[#22C55E]"
+                  : "border-[#243247] bg-[#0B1220] text-slate-300 hover:border-slate-500"
               } disabled:opacity-50`}
             >
               {bucket}
@@ -111,7 +111,7 @@ export function PredictionsPanel({
         type="button"
         onClick={() => void handleSubmit()}
         disabled={!canPredict || submitting}
-        className="w-full rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
+        className="w-full rounded-xl bg-[#22C55E] px-4 py-2.5 text-sm font-semibold text-[#0B1220] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-[#1D293B] disabled:text-slate-500"
       >
         {!token
           ? "Sign in to predict"
@@ -127,7 +127,7 @@ export function PredictionsPanel({
           role="status"
           aria-live="polite"
           className={`mt-3 text-xs font-medium ${
-            feedback.kind === "ok" ? "text-emerald-300" : "text-rose-300"
+            feedback.kind === "ok" ? "text-[#22C55E]" : "text-rose-300"
           }`}
         >
           {feedback.text}

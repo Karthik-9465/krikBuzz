@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MessageSquare, Send } from "lucide-react";
 
 export interface ChatMessageUI {
@@ -12,14 +12,29 @@ export interface ChatPanelProps {
   matchId: string;
   messages: ChatMessageUI[];
   token: string | null;
+  currentUserId?: string | null;
+  expanded?: boolean;
 }
 
 const MAX_LENGTH = 280;
 
-export function ChatPanel({ matchId, messages, token }: ChatPanelProps) {
+export function ChatPanel({
+  matchId,
+  messages,
+  token,
+  currentUserId,
+  expanded = false,
+}: ChatPanelProps) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+  }, [messages.length]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,42 +87,74 @@ export function ChatPanel({ matchId, messages, token }: ChatPanelProps) {
   return (
     <section
       aria-label="Live Fan Chat"
-      className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5"
+      className="kb-card flex flex-col p-4 sm:p-5"
     >
-      <div className="flex items-center gap-2 mb-3">
-        <MessageSquare className="h-4 w-4 text-emerald-400" />
-        <h2 className="text-sm font-semibold text-white">Fan Chat</h2>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-2">
+          <MessageSquare className="h-4 w-4 text-[#22C55E]" />
+          <h2 className="text-sm font-semibold text-[#F8FAFC]">Fan Chat</h2>
+        </div>
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#22C55E]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
+          Live
+        </span>
       </div>
 
       <div
-        className="mb-3 max-h-64 min-h-[160px] space-y-2 overflow-y-auto pr-1"
+        ref={listRef}
+        className={`kb-scrollbar mb-3 min-h-[180px] space-y-2.5 overflow-y-auto pr-1 ${
+          expanded ? "max-h-[460px]" : "max-h-64"
+        }`}
         aria-live="polite"
       >
         {messages.length === 0 ? (
-          <p className="text-xs text-slate-400 py-8 text-center">
-            No messages yet. Start the conversation!
+          <p className="py-10 text-center text-xs text-[#94A3B8]">
+            No messages yet. Start the match conversation!
           </p>
         ) : (
-          messages.map((msg) => (
-            <div
-              key={msg.id}
-              className="rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2"
-            >
-              <div className="flex items-center justify-between gap-2 mb-0.5">
-                <span className="text-xs font-semibold text-emerald-300 truncate">
-                  {msg.user.name}
+          messages.map((msg) => {
+            const isMine = Boolean(currentUserId && msg.user.id === currentUserId);
+            return (
+              <div
+                key={msg.id}
+                className={`flex items-start gap-2.5 ${isMine ? "flex-row-reverse" : ""}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                    isMine
+                      ? "bg-[#22C55E]/20 text-[#22C55E]"
+                      : "bg-[#1D293B] text-[#94A3B8]"
+                  }`}
+                >
+                  {msg.user.name.slice(0, 2).toUpperCase()}
                 </span>
-                <span className="text-[11px] text-slate-500">
-                  {new Date(msg.createdAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
+                <div
+                  className={`max-w-[82%] rounded-2xl border px-3 py-2 ${
+                    isMine
+                      ? "border-[#22C55E]/30 bg-[#22C55E]/10"
+                      : "border-slate-800 bg-[#0B1220]/80"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <span className="text-[11px] font-semibold text-[#F8FAFC] truncate">
+                      {msg.user.name}
+                    </span>
+                    <span className="text-[10px] text-[#94A3B8] tabular-nums">
+                      {new Date(msg.createdAt).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                  {/* Rendered as plain React text node — never dangerouslySetInnerHTML */}
+                  <p className="text-xs text-slate-200 break-words leading-relaxed">
+                    {msg.text}
+                  </p>
+                </div>
               </div>
-              {/* Rendered as plain React text node — never dangerouslySetInnerHTML */}
-              <p className="text-xs text-slate-200 break-words">{msg.text}</p>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
@@ -125,23 +172,23 @@ export function ChatPanel({ matchId, messages, token }: ChatPanelProps) {
             onChange={(e) => setText(e.target.value)}
             disabled={!token || sending}
             placeholder={token ? "Say something about the match..." : "Sign in to chat"}
-            className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-50"
+            className="flex-1 rounded-xl border border-[#243247] bg-[#0B1220] px-3 py-2.5 text-xs text-[#F8FAFC] placeholder-slate-500 focus:border-[#22C55E] focus:outline-none disabled:opacity-50"
           />
           <button
             type="submit"
             disabled={!token || sending || text.trim().length === 0}
             aria-label="Send message"
-            className="inline-flex items-center justify-center rounded-xl bg-emerald-500 px-3.5 py-2 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
+            className="inline-flex items-center justify-center rounded-xl bg-[#22C55E] px-4 py-2.5 text-[#0B1220] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-[#1D293B] disabled:text-slate-500"
           >
             <Send className="h-3.5 w-3.5" />
           </button>
         </div>
 
         <div className="flex items-center justify-between text-[11px]">
-          <span className={error ? "text-rose-300 font-medium" : "text-slate-500"}>
-            {error ?? "Moderated • Max 5 messages / 10s"}
+          <span className={error ? "text-rose-300 font-medium" : "text-[#94A3B8]"}>
+            {error ?? (sending ? "Checking moderation..." : "Moderated • Max 5 messages / 10s")}
           </span>
-          <span className="text-slate-500">
+          <span className="text-[#94A3B8] tabular-nums">
             {text.length}/{MAX_LENGTH}
           </span>
         </div>
