@@ -38,11 +38,21 @@ function mapUsage(usage?: OpenAIChatCompletion["usage"]): AIUsage | undefined {
   };
 }
 
-function extractJsonObject(raw: string): unknown {
+export function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();
   // Strip optional markdown code fences if a model wraps JSON.
   const unfenced = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  return JSON.parse(unfenced);
+  try {
+    return JSON.parse(unfenced);
+  } catch {
+    // Fallback: extract the first JSON object block from surrounding prose.
+    const start = unfenced.indexOf("{");
+    const end = unfenced.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(unfenced.slice(start, end + 1));
+    }
+    throw new SyntaxError("No valid JSON object found in completion");
+  }
 }
 
 /**
@@ -104,10 +114,12 @@ export async function callOpenAICompatible(options: {
     );
   }
   if (response.status === 401 || response.status === 403) {
+    // Do not retry bad credentials on the same provider; allow immediate fallback.
     throw new AIProviderError(
       options.provider,
       "auth",
       `${options.provider} authentication failed`,
+      false,
       true
     );
   }
@@ -116,15 +128,19 @@ export async function callOpenAICompatible(options: {
       options.provider,
       "server_error",
       `${options.provider} server error (${response.status})`,
+      true,
       true
     );
   }
   if (!response.ok) {
+    // Do not waste retries on permanent 4xx (e.g., 400 json_validate_failed);
+    // fall back immediately to the secondary provider.
     throw new AIProviderError(
       options.provider,
       "invalid_response",
       `${options.provider} rejected request (${response.status})`,
-      false
+      false,
+      true
     );
   }
 

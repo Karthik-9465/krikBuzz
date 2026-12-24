@@ -15,17 +15,20 @@ export class AIProviderError extends Error {
   public readonly provider: AIProviderName;
   public readonly category: AIErrorCategory;
   public readonly retryable: boolean;
+  public readonly allowFallback: boolean;
 
   constructor(
     provider: AIProviderName,
     category: AIErrorCategory,
     message: string,
-    retryable: boolean
+    retryable: boolean,
+    allowFallback?: boolean
   ) {
     super(message);
     this.provider = provider;
     this.category = category;
     this.retryable = retryable;
+    this.allowFallback = allowFallback ?? retryable;
   }
 }
 

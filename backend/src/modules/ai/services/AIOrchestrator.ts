@@ -99,6 +99,7 @@ export class AIOrchestrator {
           lastError = err;
           const isAiErr = err instanceof AIProviderError;
           const retryable = isAiErr ? err.retryable : true;
+          const allowFallback = isAiErr ? err.allowFallback : true;
           this.onLog({
             feature,
             provider: step.provider.name,
@@ -109,8 +110,12 @@ export class AIOrchestrator {
             errorCategory: isAiErr ? err.category : "network",
           });
 
-          if (!retryable) {
+          if (!retryable && !allowFallback) {
             throw err;
+          }
+          if (!retryable && allowFallback) {
+            // Skip remaining retries on this provider and move immediately to fallback.
+            break;
           }
         }
       }

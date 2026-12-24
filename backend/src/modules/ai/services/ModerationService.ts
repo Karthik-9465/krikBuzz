@@ -5,7 +5,9 @@ import type { AIOrchestrator } from "./AIOrchestrator.js";
 
 /**
  * Adapter connecting the multi-provider AIOrchestrator (Groq -> OpenRouter)
- * to Phase 5's `ModerationClassifier` interface.
+ * to `ModerationClassifier`.
+ * Uses maxTokens=350 so reasoning models (e.g. openai/gpt-oss-120b) never
+ * starve the JSON completion content.
  */
 export class AIModerationService implements ModerationClassifier {
   private readonly orchestrator: AIOrchestrator;
@@ -21,10 +23,15 @@ export class AIModerationService implements ModerationClassifier {
         systemPrompt: MODERATION_SYSTEM_PROMPT,
         userPrompt: buildModerationUserPrompt(text),
         temperature: 0,
-        maxTokens: 120,
+        maxTokens: 350,
       },
       moderationOutputSchema
     );
-    return res.data;
+    return {
+      abusive: res.data.abusive,
+      category: res.data.category ?? (res.data.abusive ? "abuse" : "safe"),
+      reason: res.data.reason,
+      provider: res.provider,
+    };
   }
 }

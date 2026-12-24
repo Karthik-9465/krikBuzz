@@ -9,7 +9,7 @@ import {
   type AIToolCallResponse,
   type AIUsage,
 } from "./AIProvider.interface.js";
-import { callOpenAICompatible } from "./GroqProvider.js";
+import { callOpenAICompatible, extractJsonObject } from "./GroqProvider.js";
 
 function mapUsage(usage?: {
   prompt_tokens?: number;
@@ -22,11 +22,6 @@ function mapUsage(usage?: {
     completionTokens: usage.completion_tokens,
     totalTokens: usage.total_tokens,
   };
-}
-
-function parseJsonSafe(raw: string): unknown {
-  const trimmed = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  return JSON.parse(trimmed);
 }
 
 /**
@@ -109,9 +104,9 @@ export class OpenRouterProvider implements AIProvider {
 
     let parsed: unknown;
     try {
-      parsed = parseJsonSafe(raw);
+      parsed = extractJsonObject(raw);
     } catch {
-      throw new AIProviderError(this.name, "invalid_response", "Malformed JSON output", true);
+      throw new AIProviderError(this.name, "invalid_response", "Malformed JSON output", false, true);
     }
 
     const validated = schema.safeParse(parsed);

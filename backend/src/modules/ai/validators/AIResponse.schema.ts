@@ -5,8 +5,18 @@ export const commentaryOutputSchema = z.object({
   text: z.string().trim().min(5).max(240),
 });
 
+export const moderationCategorySchema = z.enum([
+  "safe",
+  "spam",
+  "harassment",
+  "hate",
+  "threat",
+  "abuse",
+]);
+
 export const moderationOutputSchema = z.object({
   abusive: z.boolean(),
+  category: moderationCategorySchema.optional(),
   reason: z.string().trim().min(1).max(300),
 });
 
