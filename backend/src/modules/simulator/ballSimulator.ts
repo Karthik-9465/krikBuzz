@@ -199,8 +199,11 @@ export class BallSimulator {
   private readonly matchId: string;
   private readonly intervalMs: number;
   private readonly rng: RandomFn;
+  private readonly dbPool: () => Pick<pg.Pool, "connect" | "query">;
   private timer: NodeJS.Timeout | null = null;
   private lockClient: pg.PoolClient | null = null;
+  private lockClientErrorHandler: ((err: Error) => void) | null = null;
+  private releasingLock = false;
   private running = false;
   private ticking = false;
   private pausedBetweenCycles = false;
@@ -215,11 +218,13 @@ export class BallSimulator {
     intervalMs: number;
     rng?: RandomFn;
     onBallCommitted?: (ball: BallRecord) => void;
+    pool?: Pick<pg.Pool, "connect" | "query">;
   }) {
     this.matchId = options.matchId;
     this.intervalMs = options.intervalMs;
     this.rng = options.rng ?? Math.random;
     this.onBallCommitted = options.onBallCommitted;
+    this.dbPool = options.pool ? () => options.pool! : getPool;
   }
 
   public getStatus(): SimulatorStatus {
@@ -291,10 +296,70 @@ export class BallSimulator {
     return this.getStatus();
   }
 
+  private detachAndReleaseClient(
+    client: pg.PoolClient,
+    handler: (err: Error) => void,
+    destroy: boolean
+  ): void {
+    client.removeListener("error", handler);
+    client.release(destroy);
+  }
+
+  private handleLockClientError(client: pg.PoolClient, handler: (err: Error) => void, err: Error): void {
+    // Guard against duplicate cleanup if error fires during or after release.
+    if (this.lockClient !== client && !this.releasingLock) {
+      return;
+    }
+
+    const message = err?.message ?? "unknown connection error";
+    console.error(
+      `Advisory lock client error for match ${this.matchId}: ${message}. Stopping simulator and discarding broken client.`
+    );
+
+    const ownedClient = this.lockClient === client;
+    if (ownedClient) {
+      this.lockClient = null;
+      this.lockClientErrorHandler = null;
+      // Stop ticking immediately because the session-scoped advisory lock is lost.
+      this.running = false;
+      this.pausedBetweenCycles = false;
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      // Destroy the broken client so pg-pool never reuses it.
+      this.detachAndReleaseClient(client, handler, true);
+    }
+  }
+
   private async acquireAdvisoryLock(): Promise<boolean> {
     if (this.lockClient) return true;
-    const pool = getPool();
-    const client = await pool.connect();
+    const client = await this.dbPool().connect();
+    let released = false;
+
+    const releaseOnce = (destroy: boolean) => {
+      if (released) return;
+      released = true;
+      this.detachAndReleaseClient(client, onError, destroy);
+    };
+
+    const onError = (err: Error) => {
+      if (released) return;
+      if (this.lockClient === client) {
+        released = true;
+        this.handleLockClientError(client, onError, err);
+      } else {
+        // Error fired before lock acquisition completed; discard broken client safely.
+        console.error(
+          `Advisory lock acquisition client error for match ${this.matchId}: ${err?.message ?? "unknown error"}`
+        );
+        releaseOnce(true);
+      }
+    };
+
+    // Attach immediately after checkout so mid-handshake disconnects cannot crash Node.js.
+    client.on("error", onError);
+
     try {
       const key = advisoryLockKey(this.matchId);
       const res = await client.query<{ locked: boolean }>(
@@ -303,33 +368,47 @@ export class BallSimulator {
       );
       if (res.rows[0]?.locked) {
         this.lockClient = client;
+        this.lockClientErrorHandler = onError;
         return true;
       }
-      client.release();
+      releaseOnce(false);
       return false;
     } catch (err) {
-      client.release();
+      releaseOnce(true);
       throw err;
     }
   }
 
   private async releaseAdvisoryLock(): Promise<void> {
-    if (!this.lockClient) return;
+    if (!this.lockClient || this.releasingLock) return;
     const client = this.lockClient;
+    const handler = this.lockClientErrorHandler;
+    // Clear references before awaiting unlock so concurrent calls cannot double-release.
     this.lockClient = null;
+    this.lockClientErrorHandler = null;
+    this.releasingLock = true;
+
+    let destroyClient = false;
     try {
       const key = advisoryLockKey(this.matchId);
       await client.query("SELECT pg_advisory_unlock($1::bigint)", [key]);
-    } catch {
-      // Connection may already be closed; releasing below cleans up.
+    } catch (err) {
+      destroyClient = true;
+      console.error(
+        `Failed to unlock advisory lock for match ${this.matchId}: ${err instanceof Error ? err.message : "unknown error"}`
+      );
     } finally {
-      client.release();
+      this.releasingLock = false;
+      if (handler) {
+        this.detachAndReleaseClient(client, handler, destroyClient);
+      } else {
+        client.release(destroyClient);
+      }
     }
   }
 
   private async syncStateFromDb(): Promise<void> {
-    const pool = getPool();
-    const res = await pool.query<MatchRow>(
+    const res = await this.dbPool().query<MatchRow>(
       "SELECT id, team_a, team_b, overs_per_innings, status, last_seq, cycle FROM matches WHERE id = $1",
       [this.matchId]
     );

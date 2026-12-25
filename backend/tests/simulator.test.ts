@@ -1,9 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import type pg from "pg";
 import {
   createSeededRng,
   generateDelivery,
 } from "../src/modules/simulator/deliveryGenerator.js";
-import { deriveNextState } from "../src/modules/simulator/ballSimulator.js";
+import { BallSimulator, deriveNextState } from "../src/modules/simulator/ballSimulator.js";
 import type { BallRecord } from "../src/modules/cricket/types.js";
 
 function makeBall(seq: number, overrides: Partial<BallRecord> = {}): BallRecord {
@@ -95,5 +97,117 @@ describe("deriveNextState", () => {
     expect(res.shouldPauseBeforeNewCycle).toBe(true);
     expect(res.state.cycle).toBe(2);
     expect(res.state.innings).toBe(1);
+  });
+});
+
+function createFakeLockClient(options: { locked?: boolean; unlockThrows?: boolean } = {}) {
+  const emitter = new EventEmitter();
+  const release = vi.fn();
+  const query = vi.fn(async (sql: string) => {
+    if (sql.includes("pg_try_advisory_lock")) {
+      return { rows: [{ locked: options.locked ?? true }], rowCount: 1 };
+    }
+    if (sql.includes("pg_advisory_unlock")) {
+      if (options.unlockThrows) {
+        throw new Error("connection terminated");
+      }
+      return { rows: [{ pg_advisory_unlock: true }], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 0 };
+  });
+
+  const client = Object.assign(emitter, {
+    query,
+    release,
+  }) as unknown as pg.PoolClient;
+
+  return { client, emitter, query, release };
+}
+
+describe("BallSimulator advisory-lock client error handling & cleanup", () => {
+  it("handles ECONNRESET on active lockClient without crashing, stops simulator, discards client, and prevents double release", async () => {
+    const fake = createFakeLockClient({ locked: true });
+    const fakePool = {
+      connect: vi.fn(async () => fake.client),
+      query: vi.fn(async () => ({
+        rows: [{ id: "demo", team_a: "India", team_b: "Australia", overs_per_innings: 10, status: "live", last_seq: 5, cycle: 1 }],
+        rowCount: 1,
+      })),
+    } as unknown as Pick<pg.Pool, "connect" | "query">;
+
+    const sim = new BallSimulator({
+      matchId: "demo",
+      intervalMs: 60_000,
+      pool: fakePool,
+    });
+
+    const started = await sim.start();
+    expect(started.running).toBe(true);
+    expect(started.hasLock).toBe(true);
+    expect(fake.emitter.listenerCount("error")).toBe(1);
+
+    // Emit ECONNRESET like a dropped PostgreSQL TCP socket / SSH tunnel.
+    const err = new Error("read ECONNRESET") as Error & { code: string };
+    err.code = "ECONNRESET";
+    expect(() => fake.emitter.emit("error", err)).not.toThrow();
+
+    // Simulator stops immediately, drops lockClient reference, and destroys client (release(true)).
+    const afterErr = sim.getStatus();
+    expect(afterErr.running).toBe(false);
+    expect(afterErr.hasLock).toBe(false);
+    expect(fake.release).toHaveBeenCalledTimes(1);
+    expect(fake.release).toHaveBeenCalledWith(true);
+    expect(fake.emitter.listenerCount("error")).toBe(0);
+
+    // Subsequent stop() must NOT double-release the client.
+    await sim.stop();
+    expect(fake.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases client cleanly (destroy=false) when lock is already held by another instance", async () => {
+    const fake = createFakeLockClient({ locked: false });
+    const fakePool = {
+      connect: vi.fn(async () => fake.client),
+      query: vi.fn(),
+    } as unknown as Pick<pg.Pool, "connect" | "query">;
+
+    const sim = new BallSimulator({
+      matchId: "demo",
+      intervalMs: 60_000,
+      pool: fakePool,
+    });
+
+    const status = await sim.start();
+    expect(status.running).toBe(false);
+    expect(status.hasLock).toBe(false);
+    expect(fake.release).toHaveBeenCalledTimes(1);
+    expect(fake.release).toHaveBeenCalledWith(false);
+    expect(fake.emitter.listenerCount("error")).toBe(0);
+  });
+
+  it("destroys lockClient when pg_advisory_unlock fails during stop() and prevents double release", async () => {
+    const fake = createFakeLockClient({ locked: true, unlockThrows: true });
+    const fakePool = {
+      connect: vi.fn(async () => fake.client),
+      query: vi.fn(async () => ({
+        rows: [{ id: "demo", team_a: "India", team_b: "Australia", overs_per_innings: 10, status: "live", last_seq: 1, cycle: 1 }],
+        rowCount: 1,
+      })),
+    } as unknown as Pick<pg.Pool, "connect" | "query">;
+
+    const sim = new BallSimulator({
+      matchId: "demo",
+      intervalMs: 60_000,
+      pool: fakePool,
+    });
+
+    await sim.start();
+    await sim.stop();
+    await sim.stop(); // Second stop must be a no-op.
+
+    expect(fake.release).toHaveBeenCalledTimes(1);
+    expect(fake.release).toHaveBeenCalledWith(true);
+    expect(sim.getStatus().hasLock).toBe(false);
+    expect(fake.emitter.listenerCount("error")).toBe(0);
   });
 });
